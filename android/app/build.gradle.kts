@@ -9,23 +9,28 @@ plugins {
 }
 
 val keystorePropertiesFile = rootProject.file("key.properties")
-val keystoreProperties = Properties().apply {
-    load(FileInputStream(keystorePropertiesFile))
+val keystoreProperties = Properties()
+val hasReleaseKeystore = keystorePropertiesFile.exists()
+
+if (hasReleaseKeystore) {
+    FileInputStream(keystorePropertiesFile).use { stream ->
+        keystoreProperties.load(stream)
+    }
+} else {
+    logger.lifecycle("No key.properties found. Falling back to debug signing configuration.")
 }
 
 android {
     namespace = "de.exploratia.littledetective"
-    compileSdk = flutter.compileSdkVersion
-//    ndkVersion = flutter.ndkVersion
+    // compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
+    // ndkVersion = flutter.ndkVersion
     ndkVersion = "28.2.13676358"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
+        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
@@ -40,11 +45,13 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            keyAlias = keystoreProperties["keyAlias"] as String
-            keyPassword = keystoreProperties["keyPassword"] as String
-            storePassword = keystoreProperties["storePassword"] as String
-            storeFile = file(keystoreProperties["storeFile"] as String)
+        if (hasReleaseKeystore) {
+            create("release") {
+                keyAlias = keystoreProperties["keyAlias"] as String
+                keyPassword = keystoreProperties["keyPassword"] as String
+                storePassword = keystoreProperties["storePassword"] as String
+                storeFile = file(keystoreProperties["storeFile"] as String)
+            }
         }
     }
 
@@ -52,6 +59,8 @@ android {
         release {
             // Enables code-related app optimization.
             isMinifyEnabled = true
+
+            // proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
 
             // Enables resource shrinking.
             isShrinkResources = true
@@ -62,11 +71,25 @@ android {
 
             // Debug has to be deactivated for release
 //            isDebuggable = true
-            signingConfig = signingConfigs["release"]
+            signingConfig = if (hasReleaseKeystore) {
+                signingConfigs["release"]
+            } else {
+                signingConfigs["debug"]
+            }
         }
     }
 }
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.16.1")
+}
+
+kotlin {
+    jvmToolchain(17)
 }
